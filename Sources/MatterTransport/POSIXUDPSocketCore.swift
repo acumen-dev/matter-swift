@@ -1,11 +1,13 @@
 // POSIXUDPSocketCore.swift
 // Copyright 2026 Monagle Pty Ltd
 
-#if canImport(Darwin) || canImport(Glibc)
+#if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
 #if canImport(Darwin)
 import Darwin
 #elseif canImport(Glibc)
 import Glibc
+#elseif canImport(Musl)
+import Musl
 #endif
 import CMatterSockets
 import Foundation
@@ -456,8 +458,10 @@ public final class POSIXUDPSocketCore: Sendable {
 private func closeDescriptor(_ fd: Int32) {
     #if canImport(Darwin)
     _ = Darwin.close(fd)
-    #else
+    #elseif canImport(Glibc)
     _ = Glibc.close(fd)
+    #else
+    _ = Musl.close(fd)
     #endif
 }
 #endif
