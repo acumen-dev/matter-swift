@@ -70,7 +70,7 @@ The route check needs no privileges and sends no packets: it scopes a throwaway 
 
 ## POSIX Core and C Shim
 
-The Apple and Linux transports share one implementation, `POSIXUDPSocketCore` in `MatterTransport`, compiled on Darwin and Glibc. It owns an `AF_INET6` (`IPV6_V6ONLY`) socket and an `AF_INET` socket bound to the same port, one receive thread per socket using `recvmsg`, and the interface listing and route check. Every send uses `sendmsg` with `IPV6_PKTINFO` / `IP_PKTINFO` carrying the pinned interface and source address, which keeps the bound source port. Receives enable `IPV6_RECVPKTINFO` / `IP_RECVPKTINFO` and report the arrival interface and local address.
+The Apple and Linux transports share one implementation, `POSIXUDPSocketCore` in `MatterTransport`, compiled on Darwin, Glibc and Musl (the Static Linux SDK). It owns an `AF_INET6` (`IPV6_V6ONLY`) socket and an `AF_INET` socket bound to the same port, one receive thread per socket using `recvmsg`, and the interface listing and route check. Every send uses `sendmsg` with `IPV6_PKTINFO` / `IP_PKTINFO` carrying the pinned interface and source address, which keeps the bound source port. Receives enable `IPV6_RECVPKTINFO` / `IP_RECVPKTINFO` and report the arrival interface and local address.
 
 The control-message macros (`CMSG_*`) and the platform differences in the `PKTINFO` and interface-scoping options are not expressible in Swift, so they sit behind a small C shim, `CMatterSockets`. A custom POSIX-based transport can reuse the core rather than the shim directly.
 

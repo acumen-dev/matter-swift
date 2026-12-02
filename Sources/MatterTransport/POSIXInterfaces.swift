@@ -1,11 +1,13 @@
 // POSIXInterfaces.swift
 // Copyright 2026 Monagle Pty Ltd
 
-#if canImport(Darwin) || canImport(Glibc)
+#if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
 #if canImport(Darwin)
 import Darwin
 #elseif canImport(Glibc)
 import Glibc
+#elseif canImport(Musl)
+import Musl
 #endif
 import CMatterSockets
 
