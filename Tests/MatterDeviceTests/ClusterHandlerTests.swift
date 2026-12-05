@@ -547,6 +547,37 @@ struct DoorLockHandlerTests {
 
         #expect(received == 2)
     }
+
+    @Test("A bridge-owned lock starts unknown, and a command reaches onChange without moving the state")
+    func bridgeOwnedLockLeavesStateToTheBridge() throws {
+        nonisolated(unsafe) var received: [UInt8] = []
+        let handler = DoorLockHandler(onChange: { received.append($0) }, stateFollowsCommands: false)
+        let store = AttributeStore()
+        populateStore(store, handler: handler, endpoint: endpoint)
+
+        #expect(store.get(endpoint: endpoint, cluster: .doorLock, attribute: DoorLockCluster.Attribute.lockState) == .null)
+
+        _ = try handler.handleCommand(commandID: DoorLockCluster.Command.lockDoor, fields: nil, store: store, endpointID: endpoint)
+        _ = try handler.handleCommand(commandID: DoorLockCluster.Command.unlockDoor, fields: nil, store: store, endpointID: endpoint)
+
+        #expect(received == [1, 2])
+        #expect(store.get(endpoint: endpoint, cluster: .doorLock, attribute: DoorLockCluster.Attribute.lockState) == .null,
+                "Only the bridge's report may change the state")
+        #expect(handler.generatedEvents(commandID: DoorLockCluster.Command.unlockDoor, endpointID: endpoint, store: store).isEmpty,
+                "No LockOperation event for an operation nobody has seen")
+    }
+
+    @Test("By default a command still sets the state and emits its event")
+    func defaultLockFollowsCommands() throws {
+        let handler = DoorLockHandler()
+        let store = AttributeStore()
+        populateStore(store, handler: handler, endpoint: endpoint)
+
+        _ = try handler.handleCommand(commandID: DoorLockCluster.Command.unlockDoor, fields: nil, store: store, endpointID: endpoint)
+
+        #expect(store.get(endpoint: endpoint, cluster: .doorLock, attribute: DoorLockCluster.Attribute.lockState) == .unsignedInt(2))
+        #expect(handler.generatedEvents(commandID: DoorLockCluster.Command.unlockDoor, endpointID: endpoint, store: store).count == 1)
+    }
 }
 
 // MARK: - WindowCovering Tests

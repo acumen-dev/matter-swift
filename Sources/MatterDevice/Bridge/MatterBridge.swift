@@ -414,10 +414,15 @@ public final class MatterBridge: @unchecked Sendable {
     }
 
     /// Add a bridged door lock (DoorLock + Groups + Identify + BridgedDeviceBasicInfo + Descriptor).
+    ///
+    /// With `stateFollowsCommands: false` a lock or unlock command only reaches
+    /// `lockStateChanged`: the lock's state starts unknown and changes only
+    /// through ``BridgedEndpoint/setLockState(_:)``, from what the lock reports.
     @discardableResult
     public func addDoorLock(
         name: String,
         uniqueID: String,
+        stateFollowsCommands: Bool = true,
         lockStateChanged: (@Sendable (UInt8) -> Void)? = nil
     ) -> BridgedEndpoint {
         let epID = allocateEndpointID(uniqueID: uniqueID)
@@ -427,7 +432,7 @@ public final class MatterBridge: @unchecked Sendable {
             endpointID: epID,
             deviceTypes: [(.bridgedNode, 1), (.doorLock, 1)],
             clusterHandlers: [
-                DoorLockHandler(onChange: lockStateChanged),
+                DoorLockHandler(onChange: lockStateChanged, stateFollowsCommands: stateFollowsCommands),
                 GroupsHandler(groupMembershipTable: groupMembershipTable, commissioningState: commissioningState),
                 IdentifyHandler(),
                 BridgedDeviceBasicInfoHandler(nodeLabel: name, uniqueID: uniqueID),
