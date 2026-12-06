@@ -7,24 +7,36 @@ import MatterModel
 
 /// Cluster handler for the Door Lock cluster (0x0101).
 ///
-/// Handles LockDoor and UnlockDoor commands by updating the `lockState`
-/// attribute. Lock state values: 1 = Locked, 2 = Unlocked.
+/// Handles LockDoor and UnlockDoor commands. Lock state values: 0 = Not
+/// Fully Locked, 1 = Locked, 2 = Unlocked; null = unknown.
+///
+/// By default a command sets `lockState` at once, as if the lock had moved.
+/// That suits a lock this process drives itself. A bridge standing in for a
+/// lock elsewhere passes `stateFollowsCommands: false`: a command then only
+/// reaches `onChange`, `lockState` starts unknown (null) and changes only
+/// when the bridge sets what the lock reports, so a controller never shows
+/// a lock as locked because it was asked to lock.
 public struct DoorLockHandler: ClusterHandler {
 
     public let clusterID = ClusterID.doorLock
 
-    /// Called when the lock state changes due to a command. Receives the new lock state value.
+    /// Called for each LockDoor (1) or UnlockDoor (2) command, with the state asked for.
     public var onChange: (@Sendable (UInt8) -> Void)?
 
-    public init(onChange: (@Sendable (UInt8) -> Void)? = nil) {
+    /// Whether a command sets `lockState` (and emits its LockOperation event)
+    /// at once. `false` leaves both to whoever reports the lock's real state.
+    public let stateFollowsCommands: Bool
+
+    public init(onChange: (@Sendable (UInt8) -> Void)? = nil, stateFollowsCommands: Bool = true) {
         self.onChange = onChange
+        self.stateFollowsCommands = stateFollowsCommands
     }
 
     // MARK: - ClusterHandler
 
     public func initialAttributes() -> [(AttributeID, TLVElement)] {
         [
-            (DoorLockCluster.Attribute.lockState, .unsignedInt(1)),       // Locked
+            (DoorLockCluster.Attribute.lockState, stateFollowsCommands ? .unsignedInt(1) : .null),  // Locked, or unknown
             (DoorLockCluster.Attribute.lockType, .unsignedInt(0)),        // Deadbolt
             (DoorLockCluster.Attribute.actuatorEnabled, .bool(true)),
         ]
@@ -49,11 +61,15 @@ public struct DoorLockHandler: ClusterHandler {
     ) throws -> TLVElement? {
         switch commandID {
         case DoorLockCluster.Command.lockDoor:
-            store.set(endpoint: endpointID, cluster: clusterID, attribute: DoorLockCluster.Attribute.lockState, value: .unsignedInt(1))
+            if stateFollowsCommands {
+                store.set(endpoint: endpointID, cluster: clusterID, attribute: DoorLockCluster.Attribute.lockState, value: .unsignedInt(1))
+            }
             onChange?(1)
 
         case DoorLockCluster.Command.unlockDoor:
-            store.set(endpoint: endpointID, cluster: clusterID, attribute: DoorLockCluster.Attribute.lockState, value: .unsignedInt(2))
+            if stateFollowsCommands {
+                store.set(endpoint: endpointID, cluster: clusterID, attribute: DoorLockCluster.Attribute.lockState, value: .unsignedInt(2))
+            }
             onChange?(2)
 
         default:
@@ -68,6 +84,9 @@ public struct DoorLockHandler: ClusterHandler {
     ///
     /// These events are critical priority and urgent (trigger immediate subscription reports).
     public func generatedEvents(commandID: CommandID, endpointID: EndpointID, store: AttributeStore) -> [ClusterEvent] {
+        // The event says the lock operated; without the state change it would
+        // claim an operation nobody has seen.
+        guard stateFollowsCommands else { return [] }
         switch commandID {
         case DoorLockCluster.Command.lockDoor, DoorLockCluster.Command.unlockDoor:
             let lockState = store.get(endpoint: endpointID, cluster: clusterID, attribute: DoorLockCluster.Attribute.lockState)?.uintValue.map { UInt8($0) } ?? 0

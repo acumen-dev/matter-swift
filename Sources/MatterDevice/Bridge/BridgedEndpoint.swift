@@ -226,13 +226,14 @@ public final class BridgedEndpoint: @unchecked Sendable {
 
     // MARK: - Door Lock
 
-    /// Set the lock state from the bridge side (1=locked, 2=unlocked).
-    public func setLockState(_ state: UInt8) async {
+    /// Set the lock state from the bridge side (0 = not fully locked,
+    /// 1 = locked, 2 = unlocked; `nil` = unknown).
+    public func setLockState(_ state: UInt8?) async {
         let changed = store.set(
             endpoint: endpointID,
             cluster: .doorLock,
             attribute: DoorLockCluster.Attribute.lockState,
-            value: .unsignedInt(UInt64(state))
+            value: state.map { .unsignedInt(UInt64($0)) } ?? .null
         )
         if changed {
             await notifyChange(cluster: .doorLock, attribute: DoorLockCluster.Attribute.lockState)
